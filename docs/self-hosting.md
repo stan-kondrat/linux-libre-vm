@@ -29,6 +29,12 @@ the **host's own architecture only** (arm64 inside `void-dev`).
 | CA bundle | 2026-11-05 | Mozilla bundle from curl.se (dated copy), SHA-256 pinned | `/etc/ssl/certs/ca-certificates.crt`, used by libcurl |
 | git | 2.56.1 | git `sources/toolchain/git` | `git clone` over HTTPS in the dev image (no gettext, Tcl/Tk, Python, Rust, expat) |
 | less | 710 | tarball, SHA-256 pinned | pager, against the base image's ncurses |
+| patch | 2.8.1 | tarball, SHA-256 pinned | applying package patches without git |
+| cpio | 2.15 | tarball, SHA-256 pinned | initramfs inspection, package builds (built as `gnu17`: 2.15 does not compile as C23) |
+| xz | 5.8.4 | tarball, SHA-256 pinned | `xz`, `liblzma` (compressed images, kernel and initramfs) |
+| zstd | 1.6.0 | tarball, SHA-256 pinned | `zstd`, `libzstd` |
+| libarchive | 3.8.11 | tarball, SHA-256 pinned | library only (zlib, xz, zstd); lets `mke2fs -d` read a tarball |
+| e2fsprogs | 1.47.4 | tarball, SHA-256 pinned | `mke2fs`/`mkfs.ext4` (`-d` from a directory or tarball, so files are root-owned without fakeroot), `e2fsck`, `debugfs`, `resize2fs`, `tune2fs`; libarchive linked directly, no shared e2fs libraries |
 | Python | 3.14.8 | git `sources/toolchain/python` | general use; Node's build when the build host has no python3 |
 | Node.js | 26.10.0 | git `sources/toolchain/node` (V8, ICU, OpenSSL, zlib, npm bundled) | general use |
 

@@ -128,6 +128,12 @@ if [ "$PROFILE" = dev ]; then
 	git --version && echo smoke-git-ok
 	less --version | head -1 && echo smoke-less-ok
 	git ls-remote https://github.com/stan-kondrat/linux-libre-vm HEAD | grep -q 'HEAD$' && echo smoke-https-ok
+	patch --version | head -1 && echo smoke-patch-ok
+	echo x >cpio-f && echo cpio-f | cpio -o 2>/dev/null | cpio -t 2>/dev/null | grep -q '^cpio-f$' && echo smoke-cpio-ok
+	echo data | xz | xz -d | grep -q data && echo data | zstd -q | zstd -dq | grep -q data && echo smoke-compress-ok
+	mkdir -p ext/src/d && echo hi >ext/src/d/f && tar --owner=0 --group=0 --numeric-owner -C ext/src -cf ext/r.tar . &&
+		truncate -s 16M ext/d.img && mke2fs -q -t ext4 -d ext/r.tar ext/d.img &&
+		debugfs -R 'stat /d/f' ext/d.img 2>/dev/null | grep -q 'User: *0 *Group: *0' && e2fsck -fn ext/d.img >/dev/null && echo smoke-ext4-ok
 	EOF
 	cat "$log"
 	check '^smoke-c-ok' "gcc compiles and runs"
@@ -137,6 +143,10 @@ if [ "$PROFILE" = dev ]; then
 	check '^smoke-git-ok' "git"
 	check '^smoke-less-ok' "less"
 	check '^smoke-https-ok' "git ls-remote over HTTPS (libcurl, OpenSSL, CA bundle)"
+	check '^smoke-patch-ok' "patch"
+	check '^smoke-cpio-ok' "cpio"
+	check '^smoke-compress-ok' "xz and zstd round trips"
+	check '^smoke-ext4-ok' "ext4 from a tarball (mke2fs -d), root-owned, e2fsck clean"
 	n=$(grep -c '^smoke-cross-ok' "$log" || true)
 	if [ "$n" -eq 7 ]; then echo "ok    7 cross compilers"; else echo "FAIL  $n of 7 cross compilers"; fail=1; fi
 fi

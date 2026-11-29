@@ -8,7 +8,7 @@
 #     against the commit pinned in the index. Fetching by tag avoids servers
 #     that refuse to serve an arbitrary commit (which would otherwise force a
 #     full-history clone — gcc is several GB).
-#   - release tarballs (make, m4, bison, flex, zlib, bzip2, curl, less) and the
+#   - release tarballs (make, m4, bison, flex, zlib, bzip2, curl, less, patch, cpio, xz, zstd, libarchive, e2fsprogs) and the
 #     dated Mozilla CA bundle (cacert-<date>.pem) into
 #     sources/toolchain/dist/, verified by SHA-256;
 #   - gcc's prerequisites (gmp, mpfr, mpc, isl): the versions gcc's
@@ -37,6 +37,12 @@ TARBALLS=(
   "curl-8.23.0.tar.gz e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49  https://curl.se/download/curl-8.23.0.tar.gz https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.gz"
   "less-710.tar.gz    d1008fb78dcae1323ddab664bcb352a61f022b1b131bd8018548e021d975ec7a  https://www.greenwoodsoftware.com/less/less-710.tar.gz"
   "cacert-2026-11-05.pem 427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285  https://curl.se/ca/cacert-2026-11-05.pem"
+  "patch-2.8.1.tar.gz 0f7b43c7ea450c5d3e9eaf8301177628bc0171d580b2bd6a72822409767144ff  https://ftpmirror.gnu.org/gnu/patch/patch-2.8.1.tar.gz https://ftp.gnu.org/gnu/patch/patch-2.8.1.tar.gz"
+  "cpio-2.15.tar.gz   efa50ef983137eefc0a02fdb51509d624b5e3295c980aa127ceee4183455499e  https://ftpmirror.gnu.org/gnu/cpio/cpio-2.15.tar.gz https://ftp.gnu.org/gnu/cpio/cpio-2.15.tar.gz"
+  "xz-5.8.4.tar.gz    0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9  https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz"
+  "zstd-1.6.0.tar.gz  2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8  https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz"
+  "libarchive-3.8.11.tar.gz 900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b  https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz https://www.libarchive.org/downloads/libarchive-3.8.11.tar.gz"
+  "e2fsprogs-1.47.4.tar.gz da274408bebbfd13a5a2fc3cfc66e3ffff17c48534673aa67f88d49b99123b96  https://mirrors.edge.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v1.47.4/e2fsprogs-1.47.4.tar.gz https://www.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v1.47.4/e2fsprogs-1.47.4.tar.gz"
 )
 # Archives also unpacked here (consumers without bzip2/xz use the directory)
 UNPACK=(m4-1.4.21.tar.xz bison-3.8.2.tar.xz)

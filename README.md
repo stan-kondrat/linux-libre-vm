@@ -40,7 +40,8 @@ With plain QEMU on any host (including inside a Linux build VM):
 
 A second, larger image with a toolchain built from the same pinned sources
 (gcc, binutils, glibc, make, perl, Python, Node.js), git, less, curl and a
-full OpenSSL with a CA bundle (so `git clone` works over HTTPS), and cross compilers for
+full OpenSSL with a CA bundle (so `git clone` works over HTTPS), the image tools
+`patch`, `cpio`, `xz`, `zstd` and `e2fsprogs` (`mke2fs -d` from a tarball), and cross compilers for
 seven targets under `/opt/cross`. Like the base image, it is built once and
 then used as it is: a build runtime for other projects, not a system that
 rebuilds itself.
@@ -99,6 +100,12 @@ Dev image only (built by `mk/14-toolchain.mk`, see [docs/self-hosting.md](docs/s
 | curl | `https://curl.se/download/curl-8.23.0.tar.gz` (SHA-256 pinned) | `8.23.0` | libcurl with OpenSSL, for git |
 | less | `https://www.greenwoodsoftware.com/less/less-710.tar.gz` (SHA-256 pinned) | `710` | pager |
 | CA bundle | `https://curl.se/ca/cacert-2026-11-05.pem` (SHA-256 pinned) | `2026-11-05` | `/etc/ssl/certs/ca-certificates.crt` |
+| patch | `https://ftp.gnu.org/gnu/patch/patch-2.8.1.tar.gz` (SHA-256 pinned) | `2.8.1` | applying patches |
+| cpio | `https://ftp.gnu.org/gnu/cpio/cpio-2.15.tar.gz` (SHA-256 pinned) | `2.15` | cpio archives |
+| xz | `https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz` (SHA-256 pinned) | `5.8.4` | xz compression |
+| zstd | `https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz` (SHA-256 pinned) | `1.6.0` | zstd compression |
+| libarchive | `https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz` (SHA-256 pinned) | `3.8.11` | tarball reading for `mke2fs -d` |
+| e2fsprogs | `https://mirrors.edge.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v1.47.4/e2fsprogs-1.47.4.tar.gz` (SHA-256 pinned) | `1.47.4` | ext4 images (`mke2fs`, `e2fsck`, `debugfs`) |
 
 The dev image also builds the full OpenSSL (libssl, `openssl` tool, headers) from the same
 `sources/openssl` pin as the base image's libcrypto.

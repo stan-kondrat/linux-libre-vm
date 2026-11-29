@@ -17,7 +17,7 @@
 #
 # Sources: binutils, gcc, glibc, bc, perl, python, node, git are git submodules under
 # sources/toolchain/ (not fetched by default); make, m4, bison, flex, zlib, bzip2,
-# curl and less are release tarballs (building them from git needs a gnulib
+# curl, less, patch, cpio, xz, zstd, libarchive and e2fsprogs are release tarballs (building them from git needs a gnulib
 # bootstrap or autotools) and the CA bundle a dated file, all pinned by
 # SHA-256. OpenSSL and (for less) ncurses come from the base image's submodules
 # sources/openssl and sources/ncurses. Fetch both with: scripts/fetch-toolchain.sh
@@ -51,6 +51,14 @@ TC_ZLIB_TAR     := zlib-1.3.2.tar.gz
 TC_BZIP2_TAR    := bzip2-1.0.8.tar.gz
 TC_CURL_TAR     := curl-8.23.0.tar.gz
 TC_LESS_TAR     := less-710.tar.gz
+# Image-building tools Eclogite needs (batch 2 of the dev image tools)
+TC_PATCH_TAR    := patch-2.8.1.tar.gz
+TC_CPIO_TAR     := cpio-2.15.tar.gz
+TC_XZ_TAR       := xz-5.8.4.tar.gz
+TC_ZSTD_TAR     := zstd-1.6.0.tar.gz
+TC_E2FS_TAR     := e2fsprogs-1.47.4.tar.gz
+# libarchive: lets `mke2fs -d` populate a filesystem from a tarball
+TC_LIBARCHIVE_TAR := libarchive-3.8.11.tar.gz
 # Mozilla CA bundle, a dated copy from curl.se; installed as
 # /etc/ssl/certs/ca-certificates.crt
 TC_CACERT       := cacert-2026-11-05.pem
@@ -118,7 +126,7 @@ tc_linux_headers = rm -rf "$(2)" && \
 	rm -rf "$(2)"
 
 TC_STAMPS := $(addprefix $(TC_STAMP)/,linux-headers glibc binutils gcc make m4 bison \
-               flex bc perl zlib bzip2 openssl curl cacert git less python node)
+               flex bc perl zlib bzip2 openssl curl cacert git less patch cpio xz zstd libarchive e2fsprogs python node)
 
 toolchain: $(TC_STAMPS)
 	@echo "=== Toolchain ($(TC_ARCH)) staged in $(TC_ROOT) ==="
@@ -135,7 +143,8 @@ $(TC_STAMP)/.check:
 	  [ -e "$(TC_SRC)/$$d/.git" ] || { echo "toolchain: sources/toolchain/$$d missing — run scripts/fetch-toolchain.sh"; exit 1; }; \
 	done
 	@[ -e "$(SOURCES_DIR)/openssl/.git" ] || { echo "toolchain: sources/openssl missing — run scripts/fetch-submodules.sh sources/openssl"; exit 1; }
-	@for t in $(TC_MAKE_TAR) $(TC_M4_TAR) $(TC_BISON_TAR) $(TC_FLEX_TAR) $(TC_ZLIB_TAR) $(TC_BZIP2_TAR) $(TC_CURL_TAR) $(TC_LESS_TAR) $(TC_CACERT); do \
+	@for t in $(TC_MAKE_TAR) $(TC_M4_TAR) $(TC_BISON_TAR) $(TC_FLEX_TAR) $(TC_ZLIB_TAR) $(TC_BZIP2_TAR) $(TC_CURL_TAR) $(TC_LESS_TAR) $(TC_CACERT) \
+	     $(TC_PATCH_TAR) $(TC_CPIO_TAR) $(TC_XZ_TAR) $(TC_ZSTD_TAR) $(TC_LIBARCHIVE_TAR) $(TC_E2FS_TAR); do \
 	  [ -f "$(TC_DIST)/$$t" ] || { echo "toolchain: $(TC_DIST)/$$t missing — run scripts/fetch-toolchain.sh"; exit 1; }; \
 	done
 	mkdir -p "$(TC_STAMP)" "$(TC_ROOT)"
@@ -221,6 +230,12 @@ $(eval $(call tc_tarball_rule,make,$(TC_MAKE_TAR),--without-guile))
 $(eval $(call tc_tarball_rule,m4,$(TC_M4_TAR),))
 $(eval $(call tc_tarball_rule,bison,$(TC_BISON_TAR),))
 $(eval $(call tc_tarball_rule,flex,$(TC_FLEX_TAR),))
+# patch, cpio and xz: plain configure builds (man pages and docs are not needed)
+$(eval $(call tc_tarball_rule,patch,$(TC_PATCH_TAR),))
+# cpio 2.15 declares `xstat` with an empty parameter list, which gcc 15's default
+# C23 reads as (void): build it as gnu17
+$(eval $(call tc_tarball_rule,cpio,$(TC_CPIO_TAR),CC="gcc -std=gnu17"))
+$(eval $(call tc_tarball_rule,xz,$(TC_XZ_TAR),--disable-static --disable-doc))
 
 # ── bc (Gavin Howard's bc; used by the kernel build for timeconst) ──────────
 $(TC_STAMP)/bc: $(TC_STAMP)/.check
@@ -374,6 +389,66 @@ $(TC_STAMP)/less: $(TC_STAMP)/.check
 	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LESS_TAR)))" $(TC_JOBS)
 	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LESS_TAR)))" install DESTDIR="$(TC_ROOT)"
 	rm -rf "$(TC_ROOT)/usr/share/man"
+	@touch "$@"
+
+# ── zstd (plain Makefile; library and the zstd tool) ───────────────────────
+$(TC_STAMP)/zstd: $(TC_STAMP)/.check
+	@echo "=== toolchain: zstd ==="
+	rm -rf "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_ZSTD_TAR)))"
+	$(call tc_tar_src,$(TC_ZSTD_TAR),$(TOOLCHAIN_WORK))
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_ZSTD_TAR)))" $(TC_JOBS) \
+	  PREFIX=/usr LIBDIR=/usr/lib CFLAGS="$(TC_CFLAGS) -fPIC" lib-release zstd-release
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_ZSTD_TAR)))/lib" \
+	  PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$(TC_ROOT)" install-pc install-includes install-shared install-static
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_ZSTD_TAR)))/programs" \
+	  PREFIX=/usr DESTDIR="$(TC_ROOT)" install
+	rm -rf "$(TC_ROOT)/usr/share/man"
+	@touch "$@"
+
+# ── libarchive (library only): tarball reading for `mke2fs -d <tarball>` ──
+# Built against zlib, xz and zstd from the stages above (their libraries and
+# headers are copied into TC_DEPS, so the host's glibc headers stay in use);
+# no bzip2, lz4, XML, crypto or ACL/xattr code, and no bsdtar/bsdcpio tools.
+$(TC_STAMP)/libarchive: $(TC_STAMP)/zlib $(TC_STAMP)/xz $(TC_STAMP)/zstd
+	@echo "=== toolchain: libarchive ==="
+	(cd "$(TC_ROOT)" && tar -cf - usr/include/lzma* usr/include/zstd*.h usr/include/zdict.h \
+	  usr/lib/liblzma* usr/lib/libzstd* usr/lib/pkgconfig/liblzma.pc usr/lib/pkgconfig/libzstd.pc) | \
+	  (cd "$(TC_DEPS)" && tar -xf -)
+	rm -rf "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LIBARCHIVE_TAR)))"
+	$(call tc_tar_src,$(TC_LIBARCHIVE_TAR),$(TOOLCHAIN_WORK))
+	cd "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LIBARCHIVE_TAR)))" && \
+	  $(TC_ENV) LD_LIBRARY_PATH="$(TC_DEPS)/usr/lib" ./configure --prefix=/usr --libdir=/usr/lib \
+	  --disable-static --disable-bsdtar --disable-bsdcpio --disable-bsdcat --disable-bsdunzip \
+	  --disable-acl --disable-xattr --without-xml2 --without-expat --without-openssl \
+	  --without-nettle --without-mbedtls --without-libb2 --without-lz4 --without-bz2lib \
+	  --without-lzo2 --without-cng \
+	  CFLAGS="$(TC_CFLAGS)" CPPFLAGS="-I$(TC_DEPS)/usr/include" \
+	  LDFLAGS="-L$(TC_DEPS)/usr/lib -Wl,-rpath-link,$(TC_DEPS)/usr/lib"
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LIBARCHIVE_TAR)))" $(TC_JOBS) libarchive.la
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LIBARCHIVE_TAR)))" \
+	  install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA DESTDIR="$(TC_DEPS)"
+	find "$(TC_DEPS)" -name '*.la' -delete
+	(cd "$(TC_DEPS)" && tar -cf - usr/include/archive.h usr/include/archive_entry.h usr/lib/libarchive.so* usr/lib/pkgconfig/libarchive.pc) | \
+	  (cd "$(TC_ROOT)" && tar -xf -)
+	@touch "$@"
+
+# ── e2fsprogs: mke2fs/mkfs.ext4 (-d populates from a directory or tarball, so
+# owners are root without fakeroot), e2fsck, debugfs, resize2fs, tune2fs ─────
+# Shared libraries are off: the tools carry their own copies, so the image
+# needs no libext2fs/libcom_err/libe2p. No NLS, uuidd, FUSE, systemd/udev/cron.
+$(TC_STAMP)/e2fsprogs: $(TC_STAMP)/libarchive
+	@echo "=== toolchain: e2fsprogs ==="
+	rm -rf "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_E2FS_TAR)))"
+	$(call tc_tar_src,$(TC_E2FS_TAR),$(TOOLCHAIN_WORK))
+	cd "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_E2FS_TAR)))" && $(TC_ENV) LD_LIBRARY_PATH="$(TC_DEPS)/usr/lib" ./configure \
+	  --with-libarchive=direct --prefix=/usr --sysconfdir=/etc --disable-nls --disable-uuidd --disable-fuse2fs \
+	  --disable-elf-shlibs --disable-defrag --disable-e2initrd-helper \
+	  --with-crond-dir=no --with-systemd-unit-dir=no --with-udev-rules-dir=no \
+	  CFLAGS="$(TC_CFLAGS)" CPPFLAGS="-I$(TC_DEPS)/usr/include" \
+	  LDFLAGS="-L$(TC_DEPS)/usr/lib -Wl,-rpath-link,$(TC_DEPS)/usr/lib"
+	$(TC_ENV) LD_LIBRARY_PATH="$(TC_DEPS)/usr/lib" make -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_E2FS_TAR)))" $(TC_JOBS) MAKEINFO=true
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_E2FS_TAR)))" install DESTDIR="$(TC_ROOT)" MAKEINFO=true
+	rm -rf "$(TC_ROOT)/usr/share/man" "$(TC_ROOT)/usr/share/info"
 	@touch "$@"
 
 # ── Python 3 (CPython) ──────────────────────────────────────────────────────
