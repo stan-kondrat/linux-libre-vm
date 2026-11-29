@@ -3,9 +3,9 @@
 # ═════════════════════════════════════════════════════════════════════════════
 #
 # Builds a native toolchain (gcc, binutils, glibc, Linux UAPI headers) and the
-# tools a kernel build needs (make, m4, bison, flex, bc, perl), plus Python 3
-# and Node.js, from pinned sources, and assembles a separate "dev" root
-# filesystem + disk image:
+# tools a kernel build needs (make, m4, bison, flex, bc, perl), plus Python 3,
+# Node.js, git with an HTTPS stack (OpenSSL, curl, CA bundle) and less, from
+# pinned sources, and assembles a separate "dev" root filesystem + disk image:
 #
 #   make toolchain        build everything into $(TC_ROOT) (staging)
 #   make install-dev      rootfs/<arch> (normal install) + toolchain + cross
@@ -15,10 +15,12 @@
 # Additive only: the normal build/install/disk-image targets are unchanged.
 # Native builds only (the host builds a toolchain for its own architecture).
 #
-# Sources: binutils, gcc, glibc, bc, perl, python, node are git submodules under
-# sources/toolchain/ (not fetched by default); make, m4, bison and flex are
-# release tarballs (building them from git needs a gnulib bootstrap) pinned by
-# SHA-256. Fetch both with: scripts/fetch-toolchain.sh
+# Sources: binutils, gcc, glibc, bc, perl, python, node, git are git submodules under
+# sources/toolchain/ (not fetched by default); make, m4, bison, flex, zlib, bzip2,
+# curl and less are release tarballs (building them from git needs a gnulib
+# bootstrap or autotools) and the CA bundle a dated file, all pinned by
+# SHA-256. OpenSSL and (for less) ncurses come from the base image's submodules
+# sources/openssl and sources/ncurses. Fetch both with: scripts/fetch-toolchain.sh
 #
 # Work directory: TOOLCHAIN_WORK (default sources-build/<arch>/toolchain). Point
 # it at a local disk when the repo is on a shared folder, e.g.
@@ -47,6 +49,11 @@ TC_BISON_TAR    := bison-3.8.2.tar.xz
 TC_FLEX_TAR     := flex-2.6.4.tar.gz
 TC_ZLIB_TAR     := zlib-1.3.2.tar.gz
 TC_BZIP2_TAR    := bzip2-1.0.8.tar.gz
+TC_CURL_TAR     := curl-8.23.0.tar.gz
+TC_LESS_TAR     := less-710.tar.gz
+# Mozilla CA bundle, a dated copy from curl.se; installed as
+# /etc/ssl/certs/ca-certificates.crt
+TC_CACERT       := cacert-2026-11-05.pem
 # zlib and bzip2 are also installed here, alone, so Python can link them
 # statically without seeing the staged glibc in TC_ROOT
 TC_DEPS         := $(TOOLCHAIN_WORK)/deps
@@ -111,7 +118,7 @@ tc_linux_headers = rm -rf "$(2)" && \
 	rm -rf "$(2)"
 
 TC_STAMPS := $(addprefix $(TC_STAMP)/,linux-headers glibc binutils gcc make m4 bison \
-               flex bc perl zlib bzip2 python node)
+               flex bc perl zlib bzip2 openssl curl cacert git less python node)
 
 toolchain: $(TC_STAMPS)
 	@echo "=== Toolchain ($(TC_ARCH)) staged in $(TC_ROOT) ==="
@@ -124,10 +131,11 @@ $(TC_STAMP)/.check:
 	@[ -n "$(TC_ARCH)" ] || { echo "toolchain: unsupported host ($(HOST_ARCH)); needs a Linux aarch64 or x86_64 host"; exit 1; }
 	@[ -z "$(ARCH)" ] || [ "$(ARCH)" = "$(TC_ARCH)" ] || \
 	  { echo "toolchain: native builds only — host is $(TC_ARCH), ARCH=$(ARCH)"; exit 1; }
-	@for d in binutils gcc glibc bc perl python node; do \
+	@for d in binutils gcc glibc bc perl python node git; do \
 	  [ -e "$(TC_SRC)/$$d/.git" ] || { echo "toolchain: sources/toolchain/$$d missing — run scripts/fetch-toolchain.sh"; exit 1; }; \
 	done
-	@for t in $(TC_MAKE_TAR) $(TC_M4_TAR) $(TC_BISON_TAR) $(TC_FLEX_TAR) $(TC_ZLIB_TAR) $(TC_BZIP2_TAR); do \
+	@[ -e "$(SOURCES_DIR)/openssl/.git" ] || { echo "toolchain: sources/openssl missing — run scripts/fetch-submodules.sh sources/openssl"; exit 1; }
+	@for t in $(TC_MAKE_TAR) $(TC_M4_TAR) $(TC_BISON_TAR) $(TC_FLEX_TAR) $(TC_ZLIB_TAR) $(TC_BZIP2_TAR) $(TC_CURL_TAR) $(TC_LESS_TAR) $(TC_CACERT); do \
 	  [ -f "$(TC_DIST)/$$t" ] || { echo "toolchain: $(TC_DIST)/$$t missing — run scripts/fetch-toolchain.sh"; exit 1; }; \
 	done
 	mkdir -p "$(TC_STAMP)" "$(TC_ROOT)"
@@ -268,6 +276,104 @@ $(TC_STAMP)/bzip2: $(TC_STAMP)/.check
 	    install -D -m 644 "$$S/bzlib.h" "$$R/usr/include/bzlib.h"; \
 	    install -D -m 644 "$$S/libbz2.a" "$$R/usr/lib/libbz2.a"; \
 	  done
+	@touch "$@"
+
+# ── OpenSSL (full: libssl, libcrypto, the openssl tool; dev image only) ────
+# The same pinned source as the base image's libcrypto-only build
+# (sources/openssl, OPENSSL_CONFIGURE in 04-build-rules.mk), but with the
+# apps and libssl, for curl and git over HTTPS. The base image keeps its
+# libcrypto-only build. Installed into TC_DEPS and TC_ROOT, so later stages
+# (curl) link against it without seeing the staged glibc.
+TC_OPENSSL_CONFIGURE := $(filter-out no-apps,$(OPENSSL_CONFIGURE))
+
+$(TC_STAMP)/openssl: $(TC_STAMP)/.check
+	@echo "=== toolchain: openssl ==="
+	rm -rf "$(TOOLCHAIN_WORK)/openssl-src" && mkdir -p "$(TOOLCHAIN_WORK)/openssl-src"
+	if command -v git >/dev/null 2>&1 && git -C "$(SOURCES_DIR)/openssl" rev-parse -q --verify HEAD >/dev/null 2>&1; then \
+	  git -C "$(SOURCES_DIR)/openssl" archive --format=tar HEAD | tar -x -C "$(TOOLCHAIN_WORK)/openssl-src"; \
+	else \
+	  (cd "$(SOURCES_DIR)/openssl" && tar --exclude=./.git -cf - .) | tar -x -C "$(TOOLCHAIN_WORK)/openssl-src"; \
+	fi
+	cd "$(TOOLCHAIN_WORK)/openssl-src" && $(TC_ENV) ./Configure $(OPENSSL_TARGET_$(TC_ARCH)) \
+	  --prefix=/usr --libdir=lib --openssldir=/etc/ssl $(TC_OPENSSL_CONFIGURE) $(TC_CFLAGS)
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/openssl-src" $(TC_JOBS) build_sw
+	set -e; for R in "$(TC_DEPS)" "$(TC_ROOT)"; do \
+	  $(TC_MAKE) -C "$(TOOLCHAIN_WORK)/openssl-src" install_sw DESTDIR="$$R"; \
+	  rm -rf "$$R/usr/share/doc" "$$R/usr/share/man"; \
+	done
+	@touch "$@"
+
+# ── curl / libcurl (OpenSSL backend), CA bundle, git, less ─────────────────
+# For `git clone` over HTTPS in the dev image. libcurl uses the full OpenSSL
+# above and the CA bundle at /etc/ssl/certs/ca-certificates.crt; everything
+# else it could link (HTTP/2 and 3, PSL, IDN, Brotli, zstd, SSH, LDAP, RTMP,
+# Kerberos) is off, so the image carries no library the build host happened to
+# have. The libraries are found at configure time through LD_LIBRARY_PATH only
+# for these stages (the host glibc is still in use here, like Python's).
+TC_CA_BUNDLE := /etc/ssl/certs/ca-certificates.crt
+
+$(TC_STAMP)/curl: $(TC_STAMP)/openssl $(TC_STAMP)/zlib
+	@echo "=== toolchain: curl ==="
+	rm -rf "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_CURL_TAR)))"
+	$(call tc_tar_src,$(TC_CURL_TAR),$(TOOLCHAIN_WORK))
+	cd "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_CURL_TAR)))" && \
+	  $(TC_ENV) LD_LIBRARY_PATH="$(TC_DEPS)/usr/lib" ./configure --prefix=/usr --libdir=/usr/lib \
+	  --with-openssl="$(TC_DEPS)/usr" --with-zlib="$(TC_DEPS)/usr" \
+	  --with-ca-bundle=$(TC_CA_BUNDLE) --without-ca-path \
+	  --without-libpsl --without-nghttp2 --without-nghttp3 --without-ngtcp2 --without-quiche \
+	  --without-brotli --without-zstd --without-libidn2 --without-libssh2 --without-libssh \
+	  --without-librtmp --without-gssapi --disable-ldap --disable-ldaps --disable-rtsp \
+	  --disable-docs --disable-manual --disable-static --disable-dict --disable-gopher \
+	  --disable-imap --disable-pop3 --disable-smtp --disable-telnet --disable-tftp \
+	  --disable-mqtt --disable-smb \
+	  CFLAGS="$(TC_CFLAGS)" CPPFLAGS="-I$(TC_DEPS)/usr/include" \
+	  LDFLAGS="-L$(TC_DEPS)/usr/lib -Wl,-rpath-link,$(TC_DEPS)/usr/lib"
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_CURL_TAR)))" $(TC_JOBS)
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_CURL_TAR)))" install DESTDIR="$(TC_DEPS)"
+	rm -rf "$(TC_DEPS)/usr/share/man" "$(TC_DEPS)/usr/share/aclocal"
+	find "$(TC_DEPS)" -name '*.la' -delete
+	(cd "$(TC_DEPS)" && tar -cf - usr/bin/curl usr/bin/curl-config usr/include/curl usr/lib/libcurl.so* usr/lib/pkgconfig/libcurl.pc) | (cd "$(TC_ROOT)" && tar -xf -)
+	@touch "$@"
+
+$(TC_STAMP)/cacert: $(TC_STAMP)/.check
+	@echo "=== toolchain: CA bundle ==="
+	install -D -m 644 "$(TC_DIST)/$(TC_CACERT)" "$(TC_ROOT)$(TC_CA_BUNDLE)"
+	@touch "$@"
+
+# git: plain Makefile build (the tag has no configure). libcurl for HTTPS;
+# no gettext, Tcl/Tk, Python, Rust (the dev image has no cargo), expat (smart
+# HTTP needs none), no OpenSSL linked into git itself. perl comes from the dev toolchain.
+$(TC_STAMP)/git: $(TC_STAMP)/curl $(TC_STAMP)/zlib $(TC_STAMP)/perl
+	@echo "=== toolchain: git ==="
+	$(call tc_git_src,git,$(TOOLCHAIN_WORK)/git-src)
+	$(TC_ENV) LD_LIBRARY_PATH="$(TC_DEPS)/usr/lib" make -C "$(TOOLCHAIN_WORK)/git-src" $(TC_JOBS) \
+	  prefix=/usr NO_GETTEXT=1 NO_TCLTK=1 NO_PYTHON=1 NO_EXPAT=1 NO_OPENSSL=1 NO_RUST=1 NO_INSTALL_HARDLINKS=1 \
+	  PERL_PATH=/usr/bin/perl CURL_CONFIG="$(TC_DEPS)/usr/bin/curl-config" \
+	  ZLIB_PATH="$(TC_DEPS)/usr" CFLAGS="$(TC_CFLAGS)" \
+	  LDFLAGS="-L$(TC_DEPS)/usr/lib -Wl,-rpath-link,$(TC_DEPS)/usr/lib" \
+	  all
+	$(TC_ENV) make -C "$(TOOLCHAIN_WORK)/git-src" \
+	  prefix=/usr NO_GETTEXT=1 NO_TCLTK=1 NO_PYTHON=1 NO_EXPAT=1 NO_OPENSSL=1 NO_RUST=1 NO_INSTALL_HARDLINKS=1 \
+	  PERL_PATH=/usr/bin/perl CURL_CONFIG="$(TC_DEPS)/usr/bin/curl-config" \
+	  ZLIB_PATH="$(TC_DEPS)/usr" install DESTDIR="$(TC_ROOT)"
+	rm -rf "$(TC_ROOT)/usr/share/man" "$(TC_ROOT)/usr/share/doc" "$(TC_ROOT)/usr/share/locale"
+	@touch "$@"
+
+# less: against the ncurses the base image is built with (ncurses-stage; only
+# libncursesw.so.6 is installed in the rootfs, which the dev rootfs starts from)
+$(TC_STAMP)/less: $(TC_STAMP)/.check
+	@echo "=== toolchain: less ==="
+	$(MAKE) ARCH=$(TC_ARCH) $(FAKE_BIN)/.stamp build-ncurses-$(TC_ARCH)
+	rm -rf "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LESS_TAR)))"
+	$(call tc_tar_src,$(TC_LESS_TAR),$(TOOLCHAIN_WORK))
+	cd "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LESS_TAR)))" && \
+	  $(TC_ENV) LD_LIBRARY_PATH="$(NCURSES_STAGE_$(TC_ARCH))/usr/lib" ./configure --prefix=/usr \
+	  --with-regex=posix CFLAGS="$(TC_CFLAGS)" CPPFLAGS="-I$(NCURSES_STAGE_$(TC_ARCH))/usr/include" \
+	  LIBS="-L$(NCURSES_STAGE_$(TC_ARCH))/usr/lib -lncursesw" \
+	  LDFLAGS="-Wl,-rpath-link,$(NCURSES_STAGE_$(TC_ARCH))/usr/lib"
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LESS_TAR)))" $(TC_JOBS)
+	$(TC_MAKE) -C "$(TOOLCHAIN_WORK)/$(basename $(basename $(TC_LESS_TAR)))" install DESTDIR="$(TC_ROOT)"
+	rm -rf "$(TC_ROOT)/usr/share/man"
 	@touch "$@"
 
 # ── Python 3 (CPython) ──────────────────────────────────────────────────────

@@ -39,7 +39,8 @@ With plain QEMU on any host (including inside a Linux build VM):
 ### Dev image
 
 A second, larger image with a toolchain built from the same pinned sources
-(gcc, binutils, glibc, make, perl, Python, Node.js) and cross compilers for
+(gcc, binutils, glibc, make, perl, Python, Node.js), git, less, curl and a
+full OpenSSL with a CA bundle (so `git clone` works over HTTPS), and cross compilers for
 seven targets under `/opt/cross`. Like the base image, it is built once and
 then used as it is: a build runtime for other projects, not a system that
 rebuilds itself.
@@ -89,6 +90,18 @@ All third-party sources are managed as git submodules under `sources/` — **nev
 | libxcrypt | `https://github.com/besser82/libxcrypt.git` | `v4.5.2` | libcrypt (`crypt()`) for sshd's password logins |
 | openssl | `https://github.com/openssl/openssl.git` | `openssl-3.6.5` | libcrypto for OpenSSH |
 | openssh | `https://github.com/openssh/openssh-portable.git` | `V_10_6_P1` | ssh server + client |
+
+Dev image only (built by `mk/14-toolchain.mk`, see [docs/self-hosting.md](docs/self-hosting.md)):
+
+| Package | Source | Version | Notes |
+|---------|--------|---------|-------|
+| git | `https://github.com/git/git.git` (`sources/toolchain/git`) | `v2.56.1` | `git clone` over HTTPS |
+| curl | `https://curl.se/download/curl-8.23.0.tar.gz` (SHA-256 pinned) | `8.23.0` | libcurl with OpenSSL, for git |
+| less | `https://www.greenwoodsoftware.com/less/less-710.tar.gz` (SHA-256 pinned) | `710` | pager |
+| CA bundle | `https://curl.se/ca/cacert-2026-11-05.pem` (SHA-256 pinned) | `2026-11-05` | `/etc/ssl/certs/ca-certificates.crt` |
+
+The dev image also builds the full OpenSSL (libssl, `openssl` tool, headers) from the same
+`sources/openssl` pin as the base image's libcrypto.
 
 GCC, glibc, and binutils are host-provided (sources included for reference only).
 
@@ -307,7 +320,7 @@ Patches live in `sources-patches/<pkg>/` and apply once during copy to `sources-
 `scripts/smoke-test.sh`: Linux-libre kernel, writable root filesystem, DHCP
 address, an ssh login as root with a key added on the serial console, and an
 ssh password login as a test user with a SHA-512 (`$6$`) password, also set
-up on the console (`make test-dev` also checks the dev image's compilers, Python and Node.js).
+up on the console (`make test-dev` also checks the dev image's compilers, Python, Node.js, git, less and an HTTPS `git ls-remote`).
 `make qemu-<arch> BOOT_DIAG=1` prints boot diagnostics (memory, processes,
 network) from runit stage 1.
 

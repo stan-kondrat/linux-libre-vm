@@ -49,7 +49,7 @@ a run that is still waiting, so `edge` follows the newest commit.
 | Job | Make targets | Needs | x86_64 | arm64 |
 |-----|--------------|-------|--------|-------|
 | `base` | `userland-<arch>`, `kernel` (native) | — | 13 min | 16 min |
-| `toolchain` | `toolchain`: Linux headers, glibc, binutils, gcc, make, m4, bison, flex, bc, perl, zlib, bzip2, python, node | — | 133 min | 166 min |
+| `toolchain` | `toolchain`: Linux headers, glibc, binutils, gcc, make, m4, bison, flex, bc, perl, zlib, bzip2, openssl, curl, CA bundle, git, less, python, node | — | 133 min | 166 min |
 | `cross` (×7 targets) | `cross-toolchain`, `cross-toolchain-test`, `cross-toolchain-dist` `TARGET=<t>` | — | 35–61 min each | 33–49 min each |
 | `assemble` | `install-dev`, `disk-image-dev`, smoke test | all of the above | 16 min | 12 min |
 | `sources` | toolchain source tarball (runs once) | — | 28 min | |
@@ -120,7 +120,7 @@ room on its disk.
 same script as `make test-dev` and the base workflow's boot test): serial
 console, DHCP, ssh login with a throwaway key and ssh password login as a
 test user (SHA-512 hash), then over ssh compiling and running a C and a C++
-program, one cross compiler per target (`<triplet>-gcc -c`), `make`, `python3 -c 'import zlib, bz2'` and `node -e`. The run fails,
+program, one cross compiler per target (`<triplet>-gcc -c`), `make`, `python3 -c 'import zlib, bz2'`, `node -e`, `git --version`, `less --version` and a real `git ls-remote` over HTTPS. The run fails,
 and nothing is published, if any check fails. QEMU uses KVM when the runner
 offers it, TCG otherwise (slow but enough for these commands).
 

@@ -3,12 +3,13 @@
 # Fetch the self-hosting toolchain sources (see docs/self-hosting.md):
 #
 #   - git submodules under sources/toolchain/ (binutils, gcc, glibc, bc, perl,
-#     python, node),
+#     python, node, git),
 #     shallow, by the release tag recorded in .gitmodules (`ref`), verified
 #     against the commit pinned in the index. Fetching by tag avoids servers
 #     that refuse to serve an arbitrary commit (which would otherwise force a
 #     full-history clone — gcc is several GB).
-#   - release tarballs (make, m4, bison, flex, zlib, bzip2) into
+#   - release tarballs (make, m4, bison, flex, zlib, bzip2, curl, less) and the
+#     dated Mozilla CA bundle (cacert-<date>.pem) into
 #     sources/toolchain/dist/, verified by SHA-256;
 #   - gcc's prerequisites (gmp, mpfr, mpc, isl): the versions gcc's
 #     contrib/download_prerequisites names, verified by the SHA-512 sums gcc
@@ -33,6 +34,9 @@ TARBALLS=(
   "flex-2.6.4.tar.gz  e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995  https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz"
   "zlib-1.3.2.tar.gz  bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16  https://zlib.net/zlib-1.3.2.tar.gz https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz"
   "bzip2-1.0.8.tar.gz ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269  https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz"
+  "curl-8.23.0.tar.gz e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49  https://curl.se/download/curl-8.23.0.tar.gz https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.gz"
+  "less-710.tar.gz    d1008fb78dcae1323ddab664bcb352a61f022b1b131bd8018548e021d975ec7a  https://www.greenwoodsoftware.com/less/less-710.tar.gz"
+  "cacert-2026-11-05.pem 427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285  https://curl.se/ca/cacert-2026-11-05.pem"
 )
 # Archives also unpacked here (consumers without bzip2/xz use the directory)
 UNPACK=(m4-1.4.21.tar.xz bison-3.8.2.tar.xz)

@@ -24,6 +24,11 @@ the **host's own architecture only** (arm64 inside `void-dev`).
 | perl | 5.44.0 | git `sources/toolchain/perl` | kernel build scripts |
 | zlib | 1.3.2 | tarball, SHA-256 pinned | Python's `zlib` module; `libz` for general use |
 | bzip2 | 1.0.8 | tarball, SHA-256 pinned | Python's `bz2` module (Node's configure needs it); `bzip2` command |
+| OpenSSL | 3.6.5 | git `sources/openssl` (same pin as the base image) | full build for the dev image: `libssl.so.3`, `libcrypto.so.3`, the `openssl` tool and headers, for curl and git over HTTPS. The base image keeps its libcrypto-only build |
+| curl / libcurl | 8.23.0 | tarball, SHA-256 pinned | HTTPS for git (OpenSSL backend; no HTTP/2, PSL, IDN, Brotli, zstd, SSH, LDAP, RTMP); the `curl` tool |
+| CA bundle | 2026-11-05 | Mozilla bundle from curl.se (dated copy), SHA-256 pinned | `/etc/ssl/certs/ca-certificates.crt`, used by libcurl |
+| git | 2.56.1 | git `sources/toolchain/git` | `git clone` over HTTPS in the dev image (no gettext, Tcl/Tk, Python, Rust, expat) |
+| less | 710 | tarball, SHA-256 pinned | pager, against the base image's ncurses |
 | Python | 3.14.8 | git `sources/toolchain/python` | general use; Node's build when the build host has no python3 |
 | Node.js | 26.10.0 | git `sources/toolchain/node` (V8, ICU, OpenSSL, zlib, npm bundled) | general use |
 

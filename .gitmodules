@@ -100,3 +100,8 @@
 	url = https://github.com/nodejs/node.git
 	ref = refs/tags/v26.10.0
 	commit = 151845ab90d3926ceb36eedf1eade09619c3adc9
+[submodule "sources/toolchain/git"]
+	path = sources/toolchain/git
+	url = https://github.com/git/git.git
+	ref = refs/tags/v2.56.1
+	commit = 03b41523c576f26ad34085378717a0c1b287470f

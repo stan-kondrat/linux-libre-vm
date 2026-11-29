@@ -125,12 +125,18 @@ if [ "$PROFILE" = dev ]; then
 	for c in /opt/cross/*/bin/*-gcc; do "$c" -c -o x.o t.c && echo "smoke-cross-ok ${c##*/}"; done
 	python3 -c 'import zlib, bz2; print("smoke-py-ok")'
 	node -e 'console.log("smoke-node-ok")'
+	git --version && echo smoke-git-ok
+	less --version | head -1 && echo smoke-less-ok
+	git ls-remote https://github.com/stan-kondrat/linux-libre-vm HEAD | grep -q 'HEAD$' && echo smoke-https-ok
 	EOF
 	cat "$log"
 	check '^smoke-c-ok' "gcc compiles and runs"
 	check '^smoke-cxx-ok' "g++ compiles and runs"
 	check '^smoke-py-ok' "python3 with zlib, bz2"
 	check '^smoke-node-ok' "node"
+	check '^smoke-git-ok' "git"
+	check '^smoke-less-ok' "less"
+	check '^smoke-https-ok' "git ls-remote over HTTPS (libcurl, OpenSSL, CA bundle)"
 	n=$(grep -c '^smoke-cross-ok' "$log" || true)
 	if [ "$n" -eq 7 ]; then echo "ok    7 cross compilers"; else echo "FAIL  $n of 7 cross compilers"; fail=1; fi
 fi
