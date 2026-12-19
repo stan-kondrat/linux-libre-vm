@@ -122,6 +122,7 @@ VM_DIR=vm_tmp/vm2 vm/utm.sh exec 'uname -a' 'df -h'   # log in as root, run, pri
 | `APPEND` | `root=/dev/vda rw console=ttyAMA0` | kernel command line |
 | `MEM` / `CPUS` | `256` / `1` | RAM (MiB) / cores (the kernel is built without SMP) |
 | `NET` | `shared` | UTM network mode: `shared`, `emulated`, `host`, `none` |
+| `BALLOON` | `1` | `1` = balloon with free page reporting ([Host memory](#host-memory-balloon-and-free-page-reporting)); `0` = none |
 | `TIMEOUT` | `60` | seconds `exec` waits for boot + commands |
 
 **In the guest**, the serial console opens straight into a root bash (no
@@ -145,6 +146,47 @@ make utm-start utm-console         # add the key, `ip addr` shows the address; C
 ssh root@<guest address>
 ```
 
+## Host memory: balloon and free page reporting
+
+Without a balloon, every page the guest has touched once stays resident in
+the QEMU process: after a memory-heavy job (a big build, a large Node heap)
+QEMU keeps those gigabytes although the guest has freed them, and macOS can
+only compress or swap them.
+
+`create` therefore adds a virtio-balloon device with **free page reporting**:
+the guest kernel (`CONFIG_VIRTIO_BALLOON`, which selects
+`CONFIG_PAGE_REPORTING`) tells QEMU about large free blocks (4 MiB and up)
+a few seconds after they are freed, and QEMU discards them. The same device
+could also inflate/deflate on request from the host; the scripts do not use
+that. It only returns memory to the Mac: it adds no RAM to the guest and does
+not help against OOM inside the VM.
+
+- The device is `virtio-balloon-device` (mmio) in the QEMU additional
+  arguments. UTM's "Balloon Device" setting adds a PCI device, which this
+  kernel cannot see; leave it off.
+- A kernel without the driver ignores the device, so older images still boot.
+  An existing VM gets the device only with `recreate`.
+- `BALLOON=0 vm.sh recreate` (or `make utm-recreate BALLOON=0`) creates the
+  VM without it, to compare.
+- Memory the guest keeps in its page cache is not free and is not reported.
+  To hand it back after a job: `sync; echo 3 > /proc/sys/vm/drop_caches`.
+
+Check in the guest that the driver is bound and reporting was negotiated
+(feature bit 5 is `VIRTIO_BALLOON_F_REPORTING`):
+
+```bash
+for d in /sys/bus/virtio/drivers/virtio_balloon/virtio*; do cut -c6 "$d/features"; done   # 1
+```
+
+On the Mac, compare the QEMU process's memory (Activity Monitor, *Memory*
+column, or `footprint -p <pid>`) after the job and a minute of idle, with
+and without the balloon.
+
+**Not yet verified on macOS:** QEMU releases reported pages with
+`madvise(MADV_DONTNEED)`; on Linux that frees them at once, on Darwin it is
+only a hint, so whether the footprint actually shrinks under
+Hypervisor.framework is still to be measured.
+
 ## How it works
 
 The VM is created through UTM's AppleScript API with these settings:
@@ -160,6 +202,7 @@ The VM is created through UTM's AppleScript API with these settings:
 - QEMU additional arguments:
   `-kernel … -append "…" [-initrd …] -device virtio-blk-device,drive=drive<disk-id>`
   `-device virtio-9p-device,fsdev=virtfs0,mount_tag=share` (mmio 9p on UTM's VirtFS backend)
+  `-device virtio-balloon-device,free-page-reporting=on` (unless `BALLOON=0`)
 
 With `VM_DIR`, the VM is then exported to `VM_DIR/<name>.utm`, UTM's copy is
 deleted, and the exported bundle is opened, so UTM registers it in place.

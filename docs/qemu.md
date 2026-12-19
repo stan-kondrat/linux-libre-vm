@@ -23,6 +23,7 @@ as `/dev/vda`.
 | Disk | `disks/disk-arm64.img` | `disks/disk-x86_64.img` |
 | Machine | `virt` (GICv3) | `q35` |
 | Disk / network devices | `virtio-blk-device` / `virtio-net-device` (mmio — the kernel has no PCI) | `virtio-blk-pci` / `virtio-net-pci` |
+| Balloon (`BALLOON=1`) | `virtio-balloon-device,free-page-reporting=on` | none (the kernel has no balloon driver) |
 | Console | `ttyAMA0` (PL011) | `ttyS0` |
 
 ### Acceleration
@@ -128,6 +129,7 @@ ARCH=arm64 KERNEL=Image.gz DISK=disk-arm64.img vm/qemu.sh args   # show the QEMU
 | `APPEND` | `root=/dev/vda rw console=<ttyAMA0/ttyS0>` | kernel command line |
 | `MEM` / `CPUS` | `256` / `1` | RAM (MiB) / cores |
 | `NET` | `user` | `user` (NAT) or `none` |
+| `BALLOON` | `1` | `1` = virtio-balloon with free page reporting, arm64 only (see [utm.md](utm.md#host-memory-balloon-and-free-page-reporting)); `0` = none |
 | `ACCEL` | `auto` | `kvm`, `hvf`, `tcg` |
 | `SNAPSHOT` | `0` | `1` = discard disk writes on exit |
 | `TIMEOUT` | `60` | seconds `exec` waits for boot + commands |

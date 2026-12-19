@@ -54,6 +54,8 @@
 #   MEM      RAM in MiB                 (default: 256)
 #   CPUS     CPU cores                  (default: 1)
 #   NET      user | none                (default: user — NAT, guest gets DHCP)
+#   BALLOON  1 = virtio-balloon with free page reporting (arm64 only; the
+#            x86_64 kernel has no balloon driver); 0 = none (default: 1)
 #   ACCEL    auto | kvm | hvf | tcg     (default: auto)
 #   SNAPSHOT 1 = discard disk writes on exit (default: 0)
 #   SSH_PORT host port forwarded to the guest's ssh port 22 on 127.0.0.1
@@ -76,6 +78,7 @@ SHARE=${SHARE:-}
 MEM=${MEM:-256}
 CPUS=${CPUS:-1}
 NET=${NET:-user}
+BALLOON=${BALLOON:-1}
 ACCEL=${ACCEL:-auto}
 SNAPSHOT=${SNAPSHOT:-0}
 TIMEOUT=${TIMEOUT:-60}
@@ -97,11 +100,13 @@ arm64)
 	QEMU=qemu-system-aarch64
 	TTY=ttyAMA0
 	BLK=virtio-blk-device NIC=virtio-net-device NINEP=virtio-9p-device
+	BALLOON_DEV=virtio-balloon-device
 	;;
 x86_64)
 	QEMU=qemu-system-x86_64
 	TTY=ttyS0
 	BLK=virtio-blk-pci NIC=virtio-net-pci NINEP=virtio-9p-pci
+	BALLOON_DEV=  # kernel-x86_64.config: CONFIG_VIRTIO_BALLOON=n
 	;;
 *) die "ARCH must be arm64 or x86_64 (got '$ARCH')" ;;
 esac
@@ -157,6 +162,9 @@ qemu_args() {
 	if [ "$NET" = user ]; then
 		echo -netdev; echo "user,id=net0${SSH_PORT:+,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22}"
 		echo -device; echo "$NIC,netdev=net0"
+	fi
+	if [ "$BALLOON" = 1 ] && [ -n "$BALLOON_DEV" ]; then
+		echo -device; echo "$BALLOON_DEV,free-page-reporting=on"
 	fi
 	for x in ${QEMU_EXTRA:-}; do echo "$x"; done
 }
@@ -239,7 +247,7 @@ write_vm_sh() {
 		set -- KERNEL= VM_SOURCE="$VM_SOURCE" VM_RELEASE="$VM_RELEASE"
 	fi
 	env "$@" ARCH="$ARCH" INITRD="${INITRD:-}" DISK="$DISK_SET" VM_DIR="$VM_DIR" \
-		APPEND="${APPEND_SET:-}" MEM="$MEM" CPUS="$CPUS" SSH_PORT="$SSH_PORT" \
+		APPEND="${APPEND_SET:-}" MEM="$MEM" CPUS="$CPUS" SSH_PORT="$SSH_PORT" BALLOON="$BALLOON" \
 		"$HERE/write-vm-sh.sh"
 }
 

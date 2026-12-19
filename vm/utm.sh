@@ -8,7 +8,8 @@
 #
 # The VM uses UTM's QEMU backend with the Hypervisor.framework (hvf), no UEFI,
 # no display. Devices are virtio-mmio (virtio-blk-device / virtio-net-device /
-# virtio-9p-device) because the linux-libre arm64 kernel is built without PCI.
+# virtio-9p-device / virtio-balloon-device) because the linux-libre arm64
+# kernel is built without PCI.
 #
 # With VM_DIR set, everything lives in that directory instead of UTM's own
 # storage: the VM bundle VM_DIR/NAME.utm (config + disk copy) and the shared
@@ -47,6 +48,9 @@
 #   MEM      RAM in MiB                 (default: 256)
 #   CPUS     CPU cores                  (default: 1)
 #   NET      UTM network mode: shared|emulated|host|none  (default: shared)
+#   BALLOON  1 = virtio-balloon with free page reporting: the guest reports
+#            freed RAM so QEMU can give it back to the Mac; 0 = no balloon
+#            device (default: 1)
 #   TIMEOUT  seconds for 'exec'         (default: 60)
 #   LIST_DIRS  directories whose */*.utm bundles 'list' matches
 #            (default: <repo>/vm_tmp and the parent of VM_DIR)
@@ -69,6 +73,7 @@ APPEND=${APPEND:-root=/dev/vda rw console=ttyAMA0}
 MEM=${MEM:-256}
 CPUS=${CPUS:-1}
 NET=${NET:-shared}
+BALLOON=${BALLOON:-1}
 TIMEOUT=${TIMEOUT:-60}
 VM_SOURCE=${VM_SOURCE:-release}
 VM_RELEASE=${VM_RELEASE:-latest}
@@ -123,6 +128,7 @@ cmd_create() {
 	kernel_set=${KERNEL:-} disk_set=${DISK:-}
 	resolve_files
 	case $APPEND in *'"'*) die "APPEND must not contain '\"'" ;; esac
+	case $BALLOON in 0 | 1) ;; *) die "BALLOON must be 0 or 1 (got '$BALLOON')" ;; esac
 	vm_exists && die "VM '$NAME' already exists (use 'delete' or 'recreate')"
 	kernel=$(abspath "$KERNEL")
 	initrd=; [ -z "${INITRD:-}" ] || initrd=$(abspath "$INITRD")
@@ -148,9 +154,9 @@ cmd_create() {
 		fi
 	fi
 
-	osascript - "$NAME" "$boot_kernel" "$boot_initrd" "$disk" "$APPEND" "$MEM" "$CPUS" "$NET" "$share" <<-'EOF' >/dev/null
+	osascript - "$NAME" "$boot_kernel" "$boot_initrd" "$disk" "$APPEND" "$MEM" "$CPUS" "$NET" "$share" "$BALLOON" <<-'EOF' >/dev/null
 	on run argv
-		set {vmName, kernelPath, initrdPath, diskPath, cmdline, memMB, cpuN, netMode, sharePath} to argv
+		set {vmName, kernelPath, initrdPath, diskPath, cmdline, memMB, cpuN, netMode, sharePath, balloon} to argv
 		-- Resolve file references outside the tell block (inside, UTM would handle them)
 		set kernelFile to POSIX file kernelPath
 		if initrdPath is not "" then set initrdFile to POSIX file initrdPath
@@ -233,6 +239,12 @@ cmd_create() {
 					{argument string:"local,id=share1,path=" & sharePath & ",security_model=none"}, ¬
 					{argument string:"-device"}, ¬
 					{argument string:"virtio-9p-device,fsdev=share1,mount_tag=share"}}
+			end if
+			-- mmio balloon (UTM's own "Balloon Device" is PCI). With free page
+			-- reporting the guest reports freed memory and QEMU discards it
+			if balloon is "1" then
+				set qargs to qargs & {{argument string:"-device"}, ¬
+					{argument string:"virtio-balloon-device,free-page-reporting=on"}}
 			end if
 			set qemu additional arguments of cfg to qargs
 			update configuration of vm with cfg
